@@ -1,0 +1,56 @@
+spring:
+  application:
+    name: job-match-live
+  datasource:
+    # DB_SSLMODE=require for hosted Postgres such as Neon; "prefer" also works locally without SSL.
+    url: jdbc:postgresql://${DB_HOST:localhost}:${DB_PORT:5432}/${DB_NAME:jobmatch}?sslmode=${DB_SSLMODE:prefer}
+    username: ${DB_USER:jobmatch}
+    password: ${DB_PASSWORD:jobmatch}
+    hikari:
+      # Small pool: free Postgres tiers allow few connections and suspend when idle.
+      maximum-pool-size: ${DB_POOL_SIZE:5}
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate
+
+server:
+  port: ${PORT:8080}
+
+app:
+  llm:
+    # auto = Claude when ANTHROPIC_API_KEY is set, otherwise the offline fake provider
+    provider: ${LLM_PROVIDER:auto}
+    api-key: ${ANTHROPIC_API_KEY:}
+    model: ${LLM_MODEL:claude-opus-5-5}
+    base-url: ${ANTHROPIC_BASE_URL:https://api.anthropic.com}
+    max-tokens: ${LLM_MAX_TOKENS:16000}
+  jwt:
+    # HS256 key, at least 32 bytes. Always set JWT_SECRET outside local dev.
+    secret: ${JWT_SECRET:dev-only-secret-change-me-0123456789abcdef}
+    ttl: ${JWT_TTL:30d}
+  # Comma-separated e-mails that may open the admin stats page.
+  admin-emails: ${ADMIN_EMAILS:}
+  limits:
+    # Analyses per signed-in user in any rolling 24 h window, and per minute.
+    user-daily: ${LIMIT_USER_DAILY:10}
+    user-per-minute: ${LIMIT_USER_PER_MINUTE:3}
+    # All users together in 24 h: the hard ceiling on LLM spend.
+    global-daily: ${LIMIT_GLOBAL_DAILY:150}
+    # Sign-ups and failed logins per client IP per hour.
+    signups-per-ip-hourly: ${LIMIT_SIGNUPS_PER_IP:5}
+    failed-logins-per-ip-hourly: ${LIMIT_FAILED_LOGINS_PER_IP:20}
+  sentry:
+    # Empty = no Sentry. Errors are still logged and counted on the admin page.
+    dsn: ${SENTRY_DSN:}
+    environment: ${SENTRY_ENVIRONMENT:production}
+
+springdoc:
+  swagger-ui:
+    path: /swagger-ui.html
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health

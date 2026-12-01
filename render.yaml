@@ -1,0 +1,32 @@
+# Render Blueprint: Dashboard > New > Blueprint > paste this repo's URL.
+# The database is external (Neon free tier): copy host, database, user and password from the
+# Neon dashboard into the prompts Render shows for the "sync: false" values.
+services:
+  - type: web
+    name: job-match-live
+    runtime: docker
+    plan: free
+    healthCheckPath: /actuator/health
+    envVars:
+      - key: JWT_SECRET
+        generateValue: true
+      - key: ADMIN_EMAILS          # your e-mail: shows the Admin tab after you sign up with it
+        sync: false
+      - key: DB_HOST               # Neon direct host, e.g. ep-xxx.eu-central-1.aws.neon.tech (not the -pooler one)
+        sync: false
+      - key: DB_NAME               # e.g. neondb
+        sync: false
+      - key: DB_USER
+        sync: false
+      - key: DB_PASSWORD
+        sync: false
+      - key: DB_SSLMODE
+        value: require
+      - key: ANTHROPIC_API_KEY     # leave empty for offline demo mode
+        sync: false
+      - key: SENTRY_DSN            # optional; leave empty to skip Sentry
+        sync: false
+      - key: LIMIT_USER_DAILY
+        value: "10"
+      - key: LIMIT_GLOBAL_DAILY
+        value: "150"
