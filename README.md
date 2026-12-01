@@ -2,7 +2,7 @@
 
 [![ci](https://github.com/Otheneus/job-match-live/actions/workflows/ci.yml/badge.svg)](https://github.com/Otheneus/job-match-live/actions/workflows/ci.yml)
 
-**Live:** _LIVE_URL_ — free to use, sign up with an e-mail and a password.
+**Live:** https://job-match-live.onrender.com — free to use, sign up with an e-mail and a password.
 
 Paste a job posting and your CV. An LLM (Claude, via the Anthropic API) pulls out the job's
 requirements, checks each one against the CV, scores the fit from 0 to 100, lists the missing
