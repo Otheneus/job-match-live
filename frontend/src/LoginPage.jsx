@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { api, auth } from './api.js';
 
-export default function LoginPage({ onSignedIn }) {
+export default function LoginPage({ onSignedIn, provider }) {
   const [mode, setMode] = useState('signup');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -29,9 +29,11 @@ export default function LoginPage({ onSignedIn }) {
       <div className="card intro">
         <h2>Is this job a good match for your CV?</h2>
         <p>
-          Paste a job posting and your CV. An LLM lists the job's requirements, checks each one
+          Paste a job posting and your CV. The app lists the job's requirements, checks each one
           against your CV, scores the fit from 0 to 100, and suggests concrete CV edits. Then
           track the application from <em>applied</em> to <em>offer</em>.
+          {provider === 'fake' && ' Right now the matching is done by a simple keyword matcher; with an API key it uses Claude.'}
+          {provider && provider !== 'fake' && ' The matching is done by Claude, an LLM.'}
         </p>
         <p className="muted">
           Free for students. Your CVs and analyses are visible only to you, and you can delete your

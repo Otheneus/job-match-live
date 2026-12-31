@@ -2,13 +2,24 @@
 
 [![ci](https://github.com/Otheneus/job-match-live/actions/workflows/ci.yml/badge.svg)](https://github.com/Otheneus/job-match-live/actions/workflows/ci.yml)
 
-**Live:** https://job-match-live.onrender.com — free to use, sign up with an e-mail and a password.
+**Live:** https://job-match-live.onrender.com — sign up with any e-mail and a password.
 
-Paste a job posting and your CV. An LLM (Claude, via the Anthropic API) pulls out the job's
-requirements, checks each one against the CV, scores the fit from 0 to 100, lists the missing
-skills and suggests concrete CV edits. Then track the application itself: company, role, link,
-notes, the linked analysis, and its status (APPLIED → TEST → INTERVIEW → OFFER / REJECTED) with
-a full status history.
+> **How the matching works:** the live site uses Claude (`claude-opus-5-5`) through the Anthropic
+> API, capped at 20 analyses a day across all users. Without an API key configured, the app
+> falls back to a built-in keyword matcher and shows an "offline demo mode" badge and banner.
+> It runs on free hosting: if nobody has used it for 15 minutes the server is asleep, and the
+> first visit takes about a minute while it starts (measured ~1 min to first page at Render's
+> free-tier CPU limit, plus Render's own container start).
+
+Paste a job posting and your CV. With an API key configured, an LLM (Claude, via the Anthropic
+API) pulls out the job's requirements, checks each one against the CV, scores the fit from 0 to
+100, lists the missing skills and suggests concrete CV edits. Then track the application itself:
+company, role, link, notes, the linked analysis, and its status
+(APPLIED → TEST → INTERVIEW → OFFER / REJECTED) with a full status history.
+
+| Sign-up page (no key set: demo banner) | An analysis (keyword matcher, no key set) |
+|---|---|
+| ![Sign-up page with the demo-mode banner](docs/sign-up.jpg) | ![Analysis result: score, requirements with evidence, missing skills](docs/analysis.jpg) |
 
 This is the production version of [ai-job-match-tracker](https://github.com/Otheneus/ai-job-match-tracker):
 same matching engine, plus what it takes to put it in front of real users:
@@ -16,33 +27,8 @@ same matching engine, plus what it takes to put it in front of real users:
 an in-app feedback form, and a public deploy.**
 
 **Stack:** Java 21, Spring Boot 4, Spring Security (JWT), Spring Data JPA, PostgreSQL 17, Flyway,
-Anthropic Java SDK, Sentry, React 19 + Vite, JUnit 5, Testcontainers, Docker, GitHub Actions,
-Render + Neon.
-
-> CV line: **Job-Match Tracker — Java, Spring Boot, React, LLM API:** shipped an LLM-powered
-> CV/job-match app to _N_ users (_M_ analyses run); added sign-in, per-user rate limits,
-> analytics and error tracking, and shipped _K_ improvements from user feedback.
-> _(Numbers come from the admin page; fill them in only from real usage.)_
-
-## Users & feedback
-
-_Filled in from the live admin page (`Admin` tab). Do not edit by hand without real data._
-
-| Metric | Value | As of |
-|---|---|---|
-| Registered users | _TBD_ | _date_ |
-| Weekly active users (peak) | _TBD_ | _date_ |
-| Analyses run | _TBD_ | _date_ |
-| Feedback messages | _TBD_ | _date_ |
-| Average rating (1–5) | _TBD_ | _date_ |
-
-### Improvements shipped from feedback
-
-| # | What users said | What I changed | Shipped |
-|---|---|---|---|
-| 1 | _TBD_ | _TBD_ | _date / commit_ |
-| 2 | _TBD_ | _TBD_ | _date / commit_ |
-| 3 | _TBD_ | _TBD_ | _date / commit_ |
+Anthropic Java SDK, React 19 + Vite, JUnit 5, Testcontainers, Docker, GitHub Actions,
+Render + Neon. Optional: Sentry (supported, not switched on for the live site).
 
 ## What makes it production-ready
 
@@ -50,10 +36,11 @@ _Filled in from the live admin page (`Admin` tab). Do not edit by hand without r
 |---|---|
 | **Sign-in** | E-mail + password (BCrypt), stateless HS256 JWT (30 days) sent as a Bearer token. Every analysis and application row has a `user_id`; every query filters by it, so another user's id returns 404, not their data. Users can delete their account and all their data (`DELETE /api/me`). |
 | **LLM key stays server-side** | `ANTHROPIC_API_KEY` is only an env var on the server. The browser never sees it; it only calls our API. No key = offline demo mode (deterministic keyword matcher), so the deploy works for free. |
-| **Spend limits** | Per user: 10 analyses per rolling 24 h and 3 per minute. Global: 150 analyses per 24 h across all users, the hard ceiling on spend (~$15/day worst case on Opus 5.5). Counted from database events, so restarts do not reset them; failed LLM calls count too. Sign-ups (5/h) and failed log-ins (20/h) are throttled per IP. All configurable by env var. Over the limit → `429` with `reason: RATE_LIMITED`, and the UI shows the remaining quota. |
+| **Spend limits** | Per user: 10 analyses per rolling 24 h and 3 per minute. Global: 20 analyses per 24 h across all users on the live site (`LIMIT_GLOBAL_DAILY`, default 150), the hard ceiling on spend. Worst case on Claude Opus 5.5 ($4 / $20 per million input / output tokens): ~15k input + 16k output tokens per analysis ≈ $0.38, so ≈ $8 per day if the global cap is used up by maximum-size requests; a typical analysis costs a few cents. `max_tokens` is 16,000 and inputs are capped at 20,000 characters each. Counted from database events, so restarts do not reset them; failed LLM calls count too. Sign-ups (5/h) and failed log-ins (20/h) are throttled per IP. All configurable by env var. Over the limit → `429` with `reason: RATE_LIMITED`, and the UI shows the remaining quota. |
 | **Analytics** | Self-hosted `app_event` table: `SIGNUP`, `LOGIN`, `VISIT` (first page load per user per day), `ANALYSIS_REQUESTED`, `ANALYSIS_FAILED`, `RATE_LIMITED`, `APPLICATION_CREATED`, `STATUS_CHANGED`, `FEEDBACK`, `SERVER_ERROR`, `CLIENT_ERROR`. The **Admin** tab (accounts listed in `ADMIN_EMAILS`) shows 24 h / 7 d / 30 d counts, daily/weekly/monthly active users and 30-day daily charts. No third-party tracking, no cookies. |
 | **Error tracking** | Every unexpected server error becomes a `500` ProblemDetail, is logged, and is counted as a `SERVER_ERROR` event; uncaught browser errors are posted to `/api/client-errors`. Both are listed on the Admin tab. Setting `SENTRY_DSN` also sends server and browser errors (with stack traces) to Sentry; without it nothing leaves the server. |
 | **Feedback** | `Feedback` tab: optional 1–5 rating + message, tagged with the tab the user came from. Stored in the `feedback` table, listed on the Admin tab. |
+| **Cold start on free hosting** | Render's free instance has 0.1 CPU, so a plain `java -jar` took **~190 s** to serve its first page (measured locally with `--cpus=0.1 --memory=512m`). The Docker image now records a class-data-sharing (CDS) archive at build time, starts with the C1-only JIT and the serial GC, and creates most Spring beans lazily (Flyway, Hibernate and error reporting still start eagerly, so a bad schema fails the deploy): **~47 s** under the same limits. See [Cold start](#cold-start). |
 | **Health / ops** | `/actuator/health` (used by Render), Flyway migrations on start-up, small DB pool for free Postgres tiers, non-root Docker user. |
 
 ## How it works
@@ -101,8 +88,34 @@ React (Vite) ──Bearer JWT──▶ Spring Security ──▶ REST controller
 4. Updates: a Blueprint created from a public URL does not auto-deploy. Use *Manual Deploy* in
    Render, or connect the GitHub repo to deploy on every push.
 
-The free Render instance sleeps after 15 minutes without traffic; the first request after that
-takes about a minute. Neon's free compute also suspends when idle and wakes in about a second.
+### Turn on Claude for your deploy
+
+To switch a deploy from the keyword matcher to Claude (no code change needed):
+
+1. In the [Anthropic Console](https://console.anthropic.com), set a **monthly spend limit** first
+   (Settings → Limits). The provided `render.yaml` allows at most 20 analyses a day (`LIMIT_GLOBAL_DAILY` in
+   `render.yaml`, ≈ $8/day worst case); change it there and in Render to move the ceiling.
+2. Create an API key there.
+3. In Render, open the `job-match-live` service → **Environment**, paste it as `ANTHROPIC_API_KEY`
+   and save. Render redeploys, and the badge in the app changes from "offline demo mode" to
+   `anthropic · claude-opus-5-5`.
+
+The key is only ever an environment variable on the server; the browser never sees it.
+
+### Cold start
+
+The free Render instance sleeps after 15 minutes without traffic. The next visitor first waits
+for Render to start the container, then for the JVM and Spring. Measured locally with the
+same CPU and memory limits as Render's free instance:
+
+| | Plain `java -jar` (before) | CDS + JVM flags + lazy init (now) |
+|---|---|---|
+| Local, `--cpus=0.1 --memory=512m`, time to first page | 192 s | 47 s |
+
+After that, the first sign-up takes a few seconds more (BCrypt on 0.1 CPU); warm requests take well under a second.
+
+Neon's free database also suspends when idle and adds its own short wake-up to the first database
+request; the JVM start was the main cost.
 
 ## Run it locally
 
@@ -135,7 +148,7 @@ cd frontend && npm install && npm run dev  # UI on :5173, proxies /api to :8080
 | `LLM_MAX_TOKENS` | `16000` | Output cap per analysis |
 | `LIMIT_USER_DAILY` | `10` | Analyses per user per rolling 24 h (0 = off) |
 | `LIMIT_USER_PER_MINUTE` | `3` | Analyses per user per minute |
-| `LIMIT_GLOBAL_DAILY` | `150` | Analyses for all users together per 24 h: the spend ceiling |
+| `LIMIT_GLOBAL_DAILY` | `150` | Analyses for all users together per 24 h: the spend ceiling (`20` on the live site, set in `render.yaml`) |
 | `LIMIT_SIGNUPS_PER_IP` | `5` | Sign-ups per IP per hour |
 | `LIMIT_FAILED_LOGINS_PER_IP` | `20` | Failed log-ins per IP per hour |
 | `SENTRY_DSN` / `SENTRY_ENVIRONMENT` | *(empty)* / `production` | Sentry error tracking (optional) |
@@ -168,7 +181,7 @@ Interactive docs: `/swagger-ui.html` (click *Authorize* and paste a token), spec
 
 ## Tests
 
-`mvn verify` runs 43 tests (Docker needed for Testcontainers), no API key needed:
+`mvn verify` runs 45 tests (Docker needed for Testcontainers), no API key needed:
 
 - **API tests** over real HTTP against PostgreSQL in Testcontainers, each test with its own fresh
   user: auth (sign-up, log-in, wrong password, duplicates, weak passwords, 401 without a token),
@@ -178,7 +191,10 @@ Interactive docs: `/swagger-ui.html` (click *Authorize* and paste a token), spec
   application flows.
 - **LLM over HTTP** (`AnthropicLlmProviderTest`): the real Anthropic SDK client against an OkHttp
   `MockWebServer` that plays the Messages API.
-- **Unit tests**: `MatchResultParserTest`, `ScoreCalculatorTest`, `FakeLlmProviderTest`.
+- **Spend protection** (`SpendProtectionApiTest`): the real client against an API that refuses the
+  request: a clear `502 LLM_ERROR`, the failed call still uses quota, and the per-minute limit blocks
+  the next call before it reaches Claude.
+- **Unit tests**: `MatchResultParserTest` (validation, near-duplicate missing skills), `ScoreCalculatorTest`, `FakeLlmProviderTest`.
 
 CI (GitHub Actions) runs the tests, the frontend build and the Docker build on every push.
 
@@ -208,12 +224,12 @@ written with AI coding tools, mainly [Claude Code](https://claude.com/claude-cod
 product idea, the requirements, the design choices (provider interface with a deterministic fake,
 code-computed coverage score, strict validation of model output, database-backed spend limits,
 self-hosted analytics instead of a third-party tracker), reviewing the code, running the tests
-and the app, deploying it, and talking to the users.
+and the app, and deploying it.
 
 ## Limits
 
+- Without an API key the site runs the offline keyword matcher, which only knows a fixed skill list.
 - No password reset or e-mail verification yet. Lost password = new account.
 - CV input is plain text (no PDF upload yet).
 - The per-IP throttle is in memory, so it resets when the free instance restarts; the LLM spend
   limits are in the database and do not.
-- The fake provider only knows a fixed skill list; it is a demo / test double.

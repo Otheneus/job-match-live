@@ -94,4 +94,21 @@ class MatchResultParserTest {
         assertThatThrownBy(() -> MatchResultParser.parse(VALID.replace("\"name\": \"Java\"", "\"name\": \"  \"")))
                 .isInstanceOf(LlmException.class).hasMessageContaining("name must not be blank");
     }
+
+    @Test
+    void nearDuplicateMissingSkillsAreMergedButDistinctOnesKept() {
+        // Seen live: the model listed a gap and the unmatched MUST requirement repeated it in other words.
+        String json = """
+            {"jobTitle":"Dev","company":"","score":70,"summary":"",
+             "requirements":[
+               {"name":"Git and pull requests","importance":"MUST","matched":false,"evidence":""},
+               {"name":"JavaScript","importance":"MUST","matched":false,"evidence":""},
+               {"name":"C++","importance":"MUST","matched":false,"evidence":""}],
+             "missingSkills":["Git pull request workflow (not explicitly shown)","Java","Docker experience","docker"],
+             "suggestions":[]}
+            """;
+        assertThat(MatchResultParser.parse(json).missingSkills())
+                .containsExactly("Git pull request workflow (not explicitly shown)", "Java", "Docker experience",
+                        "JavaScript", "C++");
+    }
 }

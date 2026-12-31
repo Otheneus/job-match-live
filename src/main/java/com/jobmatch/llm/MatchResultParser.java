@@ -4,10 +4,12 @@ import com.jobmatch.llm.MatchResult.CvSuggestion;
 import com.jobmatch.llm.MatchResult.Importance;
 import com.jobmatch.llm.MatchResult.Requirement;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 import tools.jackson.core.JacksonException;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
@@ -52,13 +54,10 @@ public final class MatchResultParser {
         if (llmScore < 0 || llmScore > 100) throw new LlmException("score must be between 0 and 100, got " + llmScore);
 
         // Missing skills: what the model listed, plus every MUST requirement it marked as not matched.
-        Map<String, String> missing = new LinkedHashMap<>();
-        for (JsonNode n : array(root, "missingSkills")) {
-            String s = n.asString("").strip();
-            if (!s.isEmpty()) missing.putIfAbsent(s.toLowerCase(Locale.ROOT), s);
-        }
+        List<String> missing = new ArrayList<>();
+        for (JsonNode n : array(root, "missingSkills")) addSkill(missing, n.asString(""));
         for (Requirement r : requirements) {
-            if (!r.matched() && r.importance() == Importance.MUST) missing.putIfAbsent(r.name().toLowerCase(Locale.ROOT), r.name());
+            if (!r.matched() && r.importance() == Importance.MUST) addSkill(missing, r.name());
         }
 
         List<CvSuggestion> suggestions = new ArrayList<>();
@@ -72,9 +71,40 @@ public final class MatchResultParser {
                 text(root, "company"),
                 List.copyOf(requirements),
                 llmScore,
-                List.copyOf(missing.values()),
+                List.copyOf(missing),
                 List.copyOf(suggestions),
                 text(root, "summary"));
+    }
+
+    private static final Set<String> FILLER = Set.of("a", "an", "the", "and", "or", "of", "in", "with", "for", "to",
+            "not", "no", "explicitly", "clearly", "shown", "mentioned", "listed", "evident", "experience",
+            "knowledge", "skill", "skills", "workflow", "workflows", "using", "use", "basic", "strong", "proficiency");
+
+    /**
+     * Adds a skill unless it is a near-duplicate of one already listed: the same words once case,
+     * punctuation, plurals and filler such as "(not explicitly shown)" are ignored, or one word set
+     * contained in the other ("Git and pull requests" vs "Git pull request workflow").
+     */
+    static void addSkill(List<String> skills, String raw) {
+        String skill = raw == null ? "" : raw.strip();
+        Set<String> words = keyWords(skill);
+        if (words.isEmpty()) return;
+        for (String existing : skills) {
+            Set<String> other = keyWords(existing);
+            if (other.containsAll(words) || words.containsAll(other)) return;
+        }
+        skills.add(skill);
+    }
+
+    private static Set<String> keyWords(String s) {
+        Set<String> words = new HashSet<>();
+        for (String w : s.toLowerCase(Locale.ROOT).split("[^\\p{L}\\p{N}+#.]+")) {
+            w = w.replaceAll("^\\.+|\\.+$", "");
+            if (w.isEmpty() || FILLER.contains(w)) continue;
+            if (w.length() > 3 && w.endsWith("s") && !w.endsWith("ss")) w = w.substring(0, w.length() - 1);
+            words.add(w);
+        }
+        return words;
     }
 
     /** Models sometimes wrap JSON in ```json fences even when told not to. */

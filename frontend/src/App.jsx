@@ -76,11 +76,18 @@ export default function App() {
           </span>
         )}
       </header>
+      {llm?.provider === 'fake' && (
+        <div className="demo-banner" role="note">
+          <strong>Demo mode:</strong> no LLM API key is configured right now, so analyses come from
+          a built-in keyword matcher, not from Claude. Everything else (accounts, tracking, limits,
+          feedback) is the real app.
+        </div>
+      )}
       <main>
         {checking ? (
           <p className="muted">Loading…</p>
         ) : !me ? (
-          <LoginPage onSignedIn={setMe} />
+          <LoginPage onSignedIn={setMe} provider={llm?.provider} />
         ) : tab === 'analyze' ? (
           <AnalyzePage onTrack={trackAnalysis} me={me} onAnalysed={refreshMe} />
         ) : tab === 'applications' ? (

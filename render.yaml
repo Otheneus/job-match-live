@@ -29,4 +29,4 @@ services:
       - key: LIMIT_USER_DAILY
         value: "10"
       - key: LIMIT_GLOBAL_DAILY
-        value: "150"
+        value: "20"
