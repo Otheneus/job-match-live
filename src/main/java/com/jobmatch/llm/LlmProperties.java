@@ -22,4 +22,11 @@ public record LlmProperties(String provider, String apiKey, String model, String
     public boolean hasApiKey() {
         return apiKey != null && !apiKey.isBlank();
     }
+
+    /** Never print the key: a record's default toString() would include it in any log line. */
+    @Override
+    public String toString() {
+        return "LlmProperties[provider=" + provider + ", apiKey=" + (hasApiKey() ? "***" : "<none>")
+                + ", model=" + model + ", baseUrl=" + baseUrl + ", maxTokens=" + maxTokens + "]";
+    }
 }
