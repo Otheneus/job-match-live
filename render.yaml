@@ -6,6 +6,8 @@ services:
     name: job-match-live
     runtime: docker
     plan: free
+    # Deploys come only from CI (deploy hook after the tests pass), so a push is never deployed twice.
+    autoDeployTrigger: 'off'
     healthCheckPath: /actuator/health
     envVars:
       - key: JWT_SECRET

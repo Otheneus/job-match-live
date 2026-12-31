@@ -52,9 +52,12 @@ public class MeController {
     }
 
     /** Public settings the React app needs before log-in. */
+    /** Git commit of this build; Render sets RENDER_GIT_COMMIT. CI checks it to know the new version is live. */
+    private static final String COMMIT = System.getenv().getOrDefault("RENDER_GIT_COMMIT", "unknown");
+
     @GetMapping("/api/config")
     public Map<String, String> config() {
-        return Map.of("sentryDsn", errors.publicDsn(), "environment", errors.environment());
+        return Map.of("sentryDsn", errors.publicDsn(), "environment", errors.environment(), "commit", COMMIT);
     }
 
     public record ClientError(@NotBlank @Size(max = 300) String message) {}

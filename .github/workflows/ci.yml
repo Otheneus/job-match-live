@@ -35,3 +35,51 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: docker build -t job-match-live .
+
+  # Deploys the exact commit that passed all jobs, then waits until Render serves it.
+  # Runs only for pushes to main (never for pull requests, so forks never see the secret).
+  deploy:
+    needs: [test, frontend, docker]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    concurrency:
+      group: render-deploy
+      cancel-in-progress: false
+    env:
+      HOOK: ${{ secrets.RENDER_DEPLOY_HOOK_URL }}
+      APP_URL: https://job-match-live.onrender.com
+    steps:
+      - name: Trigger Render deploy of this commit
+        id: trigger
+        run: |
+          if [ -z "$HOOK" ]; then
+            echo "::notice::RENDER_DEPLOY_HOOK_URL secret is not set, skipping deploy (see README > Deploy)."
+            echo "skip=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          # The hook URL is a secret: never echo it. curl -sS prints errors without the URL.
+          code=$(curl -sS -X POST -o /tmp/deploy.json -w '%{http_code}' "${HOOK}&ref=${GITHUB_SHA}")
+          echo "Render answered HTTP $code: $(cat /tmp/deploy.json)"
+          case "$code" in
+            200|202) ;;  # 202 = another deploy is running; this commit is queued after it
+            *) echo "::error::Render deploy hook failed with HTTP $code"; exit 1 ;;
+          esac
+
+      - name: Wait until the new commit is live
+        if: steps.trigger.outputs.skip != 'true'
+        run: |
+          for i in $(seq 1 100); do
+            commit=$(curl -s -m 30 "$APP_URL/api/config" | python3 -c 'import sys,json; print(json.load(sys.stdin).get("commit",""))' 2>/dev/null || true)
+            if [ "$commit" = "$GITHUB_SHA" ]; then
+              echo "Commit $GITHUB_SHA is live after ~$((i * 15)) s"
+              curl -sSf -m 30 "$APP_URL/actuator/health" | grep -q '"status":"UP"'
+              echo "health: UP"
+              echo "llm: $(curl -sSf -m 30 "$APP_URL/api/llm")"
+              exit 0
+            fi
+            echo "waiting (live commit: ${commit:-no answer})"
+            sleep 15
+          done
+          echo "::error::$GITHUB_SHA was not live after 25 minutes"
+          exit 1

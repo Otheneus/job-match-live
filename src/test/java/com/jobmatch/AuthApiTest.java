@@ -52,6 +52,7 @@ class AuthApiTest extends ApiTestBase {
         assertThat(callAs("not.a.jwt", "GET", "/api/applications", null).status()).isEqualTo(401);
         // Public: config, LLM badge, health, docs
         assertThat(callAs(null, "GET", "/api/config", null).status()).isEqualTo(200);
+        assertThat(callAs(null, "GET", "/api/config", null).body().get("commit").asString()).isNotBlank();
         assertThat(callAs(null, "GET", "/api/llm", null).status()).isEqualTo(200);
         assertThat(callAs(null, "GET", "/actuator/health", null).status()).isEqualTo(200);
     }
