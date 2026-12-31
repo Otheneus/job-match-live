@@ -27,8 +27,8 @@ same matching engine, plus what it takes to put it in front of real users:
 an in-app feedback form, and a public deploy.**
 
 **Stack:** Java 21, Spring Boot 4, Spring Security (JWT), Spring Data JPA, PostgreSQL 17, Flyway,
-Anthropic Java SDK, React 19 + Vite, JUnit 5, Testcontainers, Docker, GitHub Actions,
-Render + Neon. Optional: Sentry (supported, not switched on for the live site).
+Anthropic Java SDK, Sentry, React 19 + Vite, JUnit 5, Testcontainers, Docker, GitHub Actions,
+Render + Neon.
 
 ## What makes it production-ready
 
@@ -38,7 +38,7 @@ Render + Neon. Optional: Sentry (supported, not switched on for the live site).
 | **LLM key stays server-side** | `ANTHROPIC_API_KEY` is only an env var on the server. The browser never sees it; it only calls our API. No key = offline demo mode (deterministic keyword matcher), so the deploy works for free. |
 | **Spend limits** | Per user: 10 analyses per rolling 24 h and 3 per minute. Global: 20 analyses per 24 h across all users on the live site (`LIMIT_GLOBAL_DAILY`, default 150), the hard ceiling on spend. Worst case on Claude Opus 5.5 ($4 / $20 per million input / output tokens): ~15k input + 16k output tokens per analysis ≈ $0.38, so ≈ $8 per day if the global cap is used up by maximum-size requests; a typical analysis costs a few cents. `max_tokens` is 16,000 and inputs are capped at 20,000 characters each. Counted from database events, so restarts do not reset them; failed LLM calls count too. Sign-ups (5/h) and failed log-ins (20/h) are throttled per IP. All configurable by env var. Over the limit → `429` with `reason: RATE_LIMITED`, and the UI shows the remaining quota. |
 | **Analytics** | Self-hosted `app_event` table: `SIGNUP`, `LOGIN`, `VISIT` (first page load per user per day), `ANALYSIS_REQUESTED`, `ANALYSIS_FAILED`, `RATE_LIMITED`, `APPLICATION_CREATED`, `STATUS_CHANGED`, `FEEDBACK`, `SERVER_ERROR`, `CLIENT_ERROR`. The **Admin** tab (accounts listed in `ADMIN_EMAILS`) shows 24 h / 7 d / 30 d counts, daily/weekly/monthly active users and 30-day daily charts. No third-party tracking, no cookies. |
-| **Error tracking** | Every unexpected server error becomes a `500` ProblemDetail, is logged, and is counted as a `SERVER_ERROR` event; uncaught browser errors are posted to `/api/client-errors`. Both are listed on the Admin tab. Setting `SENTRY_DSN` also sends server and browser errors (with stack traces) to Sentry; without it nothing leaves the server. |
+| **Error tracking** | Every unexpected server error becomes a `500` ProblemDetail, is logged, and is counted as a `SERVER_ERROR` event; uncaught browser errors are posted to `/api/client-errors`. Both are listed on the Admin tab. With `SENTRY_DSN` set, as on the live site, server and browser errors (with stack traces) also go to Sentry; without it nothing leaves the server. |
 | **Feedback** | `Feedback` tab: optional 1–5 rating + message, tagged with the tab the user came from. Stored in the `feedback` table, listed on the Admin tab. |
 | **Cold start on free hosting** | Render's free instance has 0.1 CPU, so a plain `java -jar` took **~190 s** to serve its first page (measured locally with `--cpus=0.1 --memory=512m`). The Docker image now records a class-data-sharing (CDS) archive at build time, starts with the C1-only JIT and the serial GC, and creates most Spring beans lazily (Flyway, Hibernate and error reporting still start eagerly, so a bad schema fails the deploy): **~47 s** under the same limits. See [Cold start](#cold-start). |
 | **Health / ops** | `/actuator/health` (used by Render), Flyway migrations on start-up, small DB pool for free Postgres tiers, non-root Docker user. |
